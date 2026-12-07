@@ -27,7 +27,7 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 
 class MainActivity : AppCompatActivity() {
 
-    private val adminUrl = "https://sagarparajuli.com/admin/"
+    private val adminUrl = "https://sagarparajuli.com/admin/index.php"
     private val allowedHost = "sagarparajuli.com"
     private val tag = "NephophileAdmin"
 
@@ -107,7 +107,7 @@ class MainActivity : AppCompatActivity() {
                 <div class="label">URL</div>
                 <div>$safeUrl</div>
               </div>
-              <a class="btn" href="$adminUrl">Reload Admin</a>
+              <a class="btn" href="$adminUrl">Reload Login</a>
             </body>
             </html>
         """.trimIndent()
@@ -131,6 +131,7 @@ class MainActivity : AppCompatActivity() {
 
         webView.settings.apply {
             javaScriptEnabled = true
+            javaScriptCanOpenWindowsAutomatically = true
             domStorageEnabled = true
             databaseEnabled = true
             cacheMode = WebSettings.LOAD_DEFAULT
