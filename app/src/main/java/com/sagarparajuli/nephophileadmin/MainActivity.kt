@@ -10,7 +10,9 @@ import android.view.View
 import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -45,6 +47,59 @@ class MainActivity : AppCompatActivity() {
             callback.onReceiveValue(uris)
         }
 
+    private fun showErrorPage(view: WebView?, title: String, detail: String, url: String) {
+        val safeTitle = title.replace("<", "&lt;").replace(">", "&gt;")
+        val safeDetail = detail.replace("<", "&lt;").replace(">", "&gt;")
+        val safeUrl = url.replace("<", "&lt;").replace(">", "&gt;")
+        val html = """
+            <!DOCTYPE html>
+            <html>
+            <head>
+              <meta name="viewport" content="width=device-width, initial-scale=1.0">
+              <style>
+                body {
+                  background: #171614;
+                  color: #f3efe6;
+                  font-family: sans-serif;
+                  padding: 24px;
+                  line-height: 1.5;
+                }
+                h2 { color: #c99c5b; margin-top: 0; }
+                .box {
+                  background: #23211e;
+                  border: 1px solid #3a3630;
+                  border-radius: 8px;
+                  padding: 16px;
+                  margin-top: 16px;
+                  word-break: break-word;
+                }
+                .label { color: #a89f91; font-size: 13px; }
+                a.btn {
+                  display: inline-block;
+                  margin-top: 20px;
+                  padding: 12px 18px;
+                  background: #c99c5b;
+                  color: #171614;
+                  text-decoration: none;
+                  font-weight: bold;
+                  border-radius: 6px;
+                }
+              </style>
+            </head>
+            <body>
+              <h2>$safeTitle</h2>
+              <p>$safeDetail</p>
+              <div class="box">
+                <div class="label">URL</div>
+                <div>$safeUrl</div>
+              </div>
+              <a class="btn" href="$adminUrl">Reload Admin</a>
+            </body>
+            </html>
+        """.trimIndent()
+        view?.loadDataWithBaseURL(adminUrl, html, "text/html", "UTF-8", null)
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,7 +118,7 @@ class MainActivity : AppCompatActivity() {
             domStorageEnabled = true
             databaseEnabled = true
             cacheMode = WebSettings.LOAD_DEFAULT
-            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             useWideViewPort = true
             loadWithOverviewMode = true
             setSupportZoom(false)
@@ -95,6 +150,45 @@ class MainActivity : AppCompatActivity() {
                 progressBar.visibility = View.GONE
                 swipeRefresh.isRefreshing = false
                 cookieManager.flush()
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                if (request?.isForMainFrame == true) {
+                    progressBar.visibility = View.GONE
+                    swipeRefresh.isRefreshing = false
+                    val desc = error?.description?.toString() ?: "Unknown network or SSL error"
+                    showErrorPage(
+                        view,
+                        "Unable to Load Admin",
+                        desc,
+                        request.url?.toString() ?: adminUrl
+                    )
+                }
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: WebResourceResponse?
+            ) {
+                if (request?.isForMainFrame == true) {
+                    val code = errorResponse?.statusCode ?: -1
+                    val reason = errorResponse?.reasonPhrase ?: "HTTP Error"
+                    if (code >= 400) {
+                        progressBar.visibility = View.GONE
+                        swipeRefresh.isRefreshing = false
+                        showErrorPage(
+                            view,
+                            "HTTP $code",
+                            reason,
+                            request.url?.toString() ?: adminUrl
+                        )
+                    }
+                }
             }
         }
 
