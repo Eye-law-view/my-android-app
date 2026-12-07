@@ -4,9 +4,12 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.view.View
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -26,6 +29,7 @@ class MainActivity : AppCompatActivity() {
 
     private val adminUrl = "https://sagarparajuli.com/admin/"
     private val allowedHost = "sagarparajuli.com"
+    private val tag = "NephophileAdmin"
 
     private lateinit var webView: WebView
     private lateinit var swipeRefresh: SwipeRefreshLayout
@@ -47,7 +51,13 @@ class MainActivity : AppCompatActivity() {
             callback.onReceiveValue(uris)
         }
 
-    private fun showErrorPage(view: WebView?, title: String, detail: String, url: String) {
+    private fun showDiagnosticPage(
+        view: WebView?,
+        title: String,
+        detail: String,
+        url: String
+    ) {
+        Log.e(tag, "$title ($url): $detail")
         val safeTitle = title.replace("<", "&lt;").replace(">", "&gt;")
         val safeDetail = detail.replace("<", "&lt;").replace(">", "&gt;")
         val safeUrl = url.replace("<", "&lt;").replace(">", "&gt;")
@@ -69,11 +79,12 @@ class MainActivity : AppCompatActivity() {
                   background: #23211e;
                   border: 1px solid #3a3630;
                   border-radius: 8px;
-                  padding: 16px;
-                  margin-top: 16px;
+                  padding: 14px;
+                  margin-top: 14px;
                   word-break: break-word;
+                  font-size: 14px;
                 }
-                .label { color: #a89f91; font-size: 13px; }
+                .label { color: #a89f91; font-size: 12px; margin-bottom: 4px; }
                 a.btn {
                   display: inline-block;
                   margin-top: 20px;
@@ -88,7 +99,10 @@ class MainActivity : AppCompatActivity() {
             </head>
             <body>
               <h2>$safeTitle</h2>
-              <p>$safeDetail</p>
+              <div class="box">
+                <div class="label">Details</div>
+                <div>$safeDetail</div>
+              </div>
               <div class="box">
                 <div class="label">URL</div>
                 <div>$safeUrl</div>
@@ -108,6 +122,8 @@ class MainActivity : AppCompatActivity() {
         webView = findViewById(R.id.webView)
         swipeRefresh = findViewById(R.id.swipeRefresh)
         progressBar = findViewById(R.id.progressBar)
+
+        webView.setBackgroundColor(Color.parseColor("#171614"))
 
         val cookieManager = CookieManager.getInstance()
         cookieManager.setAcceptCookie(true)
@@ -143,10 +159,12 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                Log.d(tag, "onPageStarted: $url")
                 progressBar.visibility = View.VISIBLE
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
+                Log.d(tag, "onPageFinished: $url")
                 progressBar.visibility = View.GONE
                 swipeRefresh.isRefreshing = false
                 cookieManager.flush()
@@ -160,10 +178,11 @@ class MainActivity : AppCompatActivity() {
                 if (request?.isForMainFrame == true) {
                     progressBar.visibility = View.GONE
                     swipeRefresh.isRefreshing = false
-                    val desc = error?.description?.toString() ?: "Unknown network or SSL error"
-                    showErrorPage(
+                    val desc = error?.description?.toString() ?: "Unknown WebView error"
+                    val code = error?.errorCode ?: -1
+                    showDiagnosticPage(
                         view,
-                        "Unable to Load Admin",
+                        "Load Error ($code)",
                         desc,
                         request.url?.toString() ?: adminUrl
                     )
@@ -181,7 +200,7 @@ class MainActivity : AppCompatActivity() {
                     if (code >= 400) {
                         progressBar.visibility = View.GONE
                         swipeRefresh.isRefreshing = false
-                        showErrorPage(
+                        showDiagnosticPage(
                             view,
                             "HTTP $code",
                             reason,
@@ -198,6 +217,16 @@ class MainActivity : AppCompatActivity() {
                 if (newProgress >= 100) {
                     progressBar.visibility = View.GONE
                 }
+            }
+
+            override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                consoleMessage?.let {
+                    Log.d(
+                        tag,
+                        "JS [${it.messageLevel()}] ${it.sourceId()}:${it.lineNumber()} -> ${it.message()}"
+                    )
+                }
+                return super.onConsoleMessage(consoleMessage)
             }
 
             override fun onShowFileChooser(
@@ -237,11 +266,7 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        if (savedInstanceState != null) {
-            webView.restoreState(savedInstanceState)
-        } else {
-            webView.loadUrl(adminUrl)
-        }
+        webView.loadUrl(adminUrl)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
